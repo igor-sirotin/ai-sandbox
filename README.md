@@ -313,6 +313,10 @@ Two halves have to line up, and `mic` does both:
   and a kernel upgrade inside the VM gets the matching modules on the next start.
   The VM user is also added to the `audio` group: `/dev/snd/*` is `root:audio`,
   and an SSH login gets none of the device ACLs a desktop seat would.
+  Last, virtio-sound puts playback and capture on separate devices
+  (`pcmC0D0p`, `pcmC0D1c`) while ALSA's `default` opens device 0 for both, so
+  `mic` writes an `/etc/asound.conf` that routes `default`'s capture to the
+  capture device. One it didn't write is left alone.
 
 The audio device is built when the VM boots, and `limactl` refuses to edit a
 running instance — so `mic on`/`mic off` stop the VM, change it, and start it
