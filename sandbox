@@ -539,14 +539,16 @@ mic_instance_on() {
 }
 
 mic_edit_instance() {   # $1 = on|off; the instance must exist and be stopped
+    # `limactl edit` has no --audio-* flags (upstream registers them for
+    # create/start only), so the keys are set with yq through --set.
     if [ "$1" = on ]; then
         limactl edit "$INST" --tty=false \
-            --audio-device vz --audio-interface virtio --audio-microphone=true
+            --set '.audio.device = "vz" | .audio.interface = "virtio" | .audio.microphone = true'
     else
-        # 'none' is what upstream reads as "no sound device"; clearing the
+        # 'none' is what the vz driver reads as "no sound device"; clearing the
         # microphone too keeps the two from disagreeing if audio is re-enabled.
         limactl edit "$INST" --tty=false \
-            --audio-device none --audio-microphone=false
+            --set '.audio.device = "none" | .audio.microphone = false'
     fi
 }
 
@@ -684,7 +686,11 @@ mic_set() {   # $1 = on|off
             limactl stop "$INST"
             was_running=1   # put it back the way we found it
         fi
-        mic_edit_instance "$state"
+        if ! mic_edit_instance "$state"; then
+            # Don't leave a VM we stopped lying down because the edit failed.
+            if [ "$was_running" = 1 ]; then limactl start "$INST" || true; fi
+            die "could not change the microphone on '$INST' — the VM is as it was"
+        fi
         echo ">> VM '$INST': microphone $state"
     fi
 
