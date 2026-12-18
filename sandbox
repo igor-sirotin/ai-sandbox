@@ -514,15 +514,18 @@ mic_wanted() {   # does the project's config ask for a microphone?
     return 1
 }
 
-# Feature-detect rather than compare versions: `audio.microphone` landed after
-# the current Lima release, so a version number would have to be guessed at.
-limactl_has_mic() { limactl start --help 2>&1 | grep -q -- '--audio-microphone'; }
+# Feature-detect rather than compare versions: it also covers HEAD builds and
+# distro packages whose version string says little. Capture the help first: a
+# `| grep -q` under pipefail can lose to SIGPIPE when grep exits mid-stream.
+limactl_has_mic() {
+    local help; help="$(limactl start --help 2>&1 || true)"
+    [[ "$help" == *--audio-microphone* ]]
+}
 
 mic_needs_newer_lima() {
     die "this limactl has no microphone support ($(limactl --version 2>/dev/null | head -1))
-  'audio.microphone' is newer than the current Lima release. Install a build that
-  has it (HEAD, or the first release after v2.3.0-beta.0):
-      brew install --HEAD lima
+  'audio.microphone' needs Lima v2.3.0 or newer:
+      brew upgrade lima
   then re-run:  sandbox $PROJECT mic on"
 }
 
@@ -554,7 +557,11 @@ mic_create_flags() {
     printf '%s\n' --audio-device vz --audio-interface virtio --audio-microphone=true
 }
 
-mic_guest_ready() { vm bash -lc 'command -v arecord >/dev/null 2>&1 && arecord -l 2>/dev/null | grep -q "^card "' </dev/null >/dev/null 2>&1; }
+# /dev/snd/* is root:audio 0660, and an SSH login gets no seat ACLs, so the
+# user has to be in `audio`. Check through `sg audio`: `limactl shell` reuses a
+# master connection that predates the group, while the agent's own sessions
+# (fresh logins) pick it up.
+mic_guest_ready() { vm bash -lc 'command -v arecord >/dev/null 2>&1 && getent group audio | grep -qw "$(id -un)" && sg audio -c "arecord -l" 2>/dev/null | grep -q "^card "' </dev/null >/dev/null 2>&1; }
 
 setup_mic_guest() {   # assumes the VM is up
     echo ">> guest: making sure the sound driver and ALSA tools are in..."
@@ -573,19 +580,30 @@ setup_mic_guest() {   # assumes the VM is up
         fi
         sudo modprobe virtio_snd 2>/dev/null || true
         echo virtio_snd | sudo tee /etc/modules-load.d/sandbox-mic.conf >/dev/null
+        getent group audio | grep -qw "$(id -un)" || sudo usermod -aG audio "$(id -un)"
     ' </dev/null
 }
 
 # Called on a cold start, next to ensure_daemons: it is what makes a VM that
 # predates this feature pick it up.
+# Never fatal: a failed apt run (offline, dpkg lock held at boot) must not stand
+# between the user and their shell — the mic is the optional part.
 ensure_mic() {
-    mic_wanted || return 0
+    if ! mic_wanted; then
+        if mic_instance_on; then   # e.g. an aborted `mic off`, or use_mic edited by hand
+            echo "!! '$PROJECT' has use_mic off, but VM '$INST' still has a microphone attached."
+            echo "   Detach it with:  sandbox $PROJECT mic off"
+        fi
+        return 0
+    fi
     if ! mic_instance_on; then
         echo "!! '$PROJECT' asks for a microphone (use_mic on) but VM '$INST' has none attached."
         echo "   Attach it with:  sandbox $PROJECT mic on"
         return 0
     fi
-    mic_guest_ready || setup_mic_guest
+    mic_guest_ready || ( setup_mic_guest ) \
+        || echo "   !! guest mic setup failed — retry with:  sandbox $PROJECT mic on"
+    return 0
 }
 
 mic_status() {
@@ -610,6 +628,9 @@ mic_status() {
     if [ "$conf_state" = on ] && [ "$inst_state" = attached ] && [ "$guest_state" = "capture device present" ]; then
         echo
         echo "   Ready. In the agent, turn dictation on with:  /voice"
+    elif [ "$conf_state" = off ] && [ "$inst_state" = attached ]; then
+        echo
+        echo "   !! use_mic is off, but the VM still has a microphone. Detach it with:  sandbox $PROJECT mic off"
     elif [ "$host_state" = no ]; then
         echo
         echo "   limactl has no --audio-microphone — see: sandbox $PROJECT mic on"
@@ -648,8 +669,11 @@ mic_set() {   # $1 = on|off
         echo ">> no VM '$INST' yet — it will be created with the microphone $state."
         return 0
     fi
-    if mic_instance_on && [ "$state" = on ]; then
+    local inst_on=0; if mic_instance_on; then inst_on=1; fi
+    if [ "$state" = on ] && [ "$inst_on" = 1 ]; then
         echo ">> VM '$INST' already has a microphone attached."
+    elif [ "$state" = off ] && [ "$inst_on" = 0 ]; then
+        echo ">> VM '$INST' has no microphone attached."
     else
         # The sound device is built when the VM boots, and limactl refuses to
         # edit a running instance — so this is a stop, an edit and a start.
@@ -666,7 +690,8 @@ mic_set() {   # $1 = on|off
 
     if [ "$state" = on ]; then
         ensure_up                              # a cold start already runs ensure_mic
-        mic_guest_ready || setup_mic_guest     # ...so only do the guest half if it didn't
+        # A cold start has just run ensure_mic; otherwise do the guest half here.
+        [ "$_VM_COLD" = 1 ] || mic_guest_ready || ( setup_mic_guest ) || true
         if mic_guest_ready; then
             echo ">> the VM can hear you. In the agent, turn dictation on with:  /voice"
             echo "   macOS will ask for microphone permission the first time — it asks on"

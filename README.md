@@ -311,6 +311,8 @@ Two halves have to line up, and `mic` does both:
   and `arecord` comes from `alsa-utils`. Both are installed on demand rather
   than baked into the template, so VMs created before this existed pick it up,
   and a kernel upgrade inside the VM gets the matching modules on the next start.
+  The VM user is also added to the `audio` group: `/dev/snd/*` is `root:audio`,
+  and an SSH login gets none of the device ACLs a desktop seat would.
 
 The audio device is built when the VM boots, and `limactl` refuses to edit a
 running instance — so `mic on`/`mic off` stop the VM, change it, and start it
@@ -326,9 +328,14 @@ a VM that doesn't exist yet, which is then *created* with the mic attached.
 > a background daemon running, with nobody in the room. It is off unless asked
 > for, per project, and `sandbox <project> mic off` takes it away again.
 
-> **Needs a Lima newer than v2.3.0-beta.0.** `audio.microphone` was merged
-> upstream on 2026-09-08 and is not in a release yet, so `mic on` checks for it
-> and tells you if your `limactl` is too old (`brew install --HEAD lima`).
+> **Needs Lima v2.3.0 or newer.** `audio.microphone` first shipped in Lima
+> v2.3.0; `mic on` checks for it and tells you if your `limactl` is too old
+> (`brew upgrade lima`).
+
+> **macOS asks once, for the terminal.** Microphone access is granted to the app
+> that runs `limactl` — your terminal — not to the VM. Every other process
+> started from that terminal can use the microphone too; revoke it under
+> *System Settings → Privacy & Security → Microphone* if you stop using voice.
 
 ## Per-project GitHub identities
 
@@ -610,5 +617,5 @@ Lima (`brew install lima`). VMs live in `~/.lima/ai-sandbox-<project>/`. To spin
 new projects faster you can provision one VM and `limactl clone` it.
 
 Voice input (`sandbox <project> mic`) additionally needs a Lima with
-`audio.microphone`, which is newer than v2.3.0-beta.0 — until it lands in a
-release, `brew install --HEAD lima`. Everything else works on stock Lima.
+`audio.microphone`, i.e. Lima v2.3.0 or newer. Everything else works on older
+Lima too.
