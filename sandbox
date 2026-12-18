@@ -563,7 +563,12 @@ mic_create_flags() {
 # user has to be in `audio`. Check through `sg audio`: `limactl shell` reuses a
 # master connection that predates the group, while the agent's own sessions
 # (fresh logins) pick it up.
-mic_guest_ready() { vm bash -lc 'command -v arecord >/dev/null 2>&1 && getent group audio | grep -qw "$(id -un)" && sg audio -c "arecord -l" 2>/dev/null | grep -q "^card "' </dev/null >/dev/null 2>&1; }
+#
+# Ready means a second of 16 kHz mono actually records from ALSA's *default*
+# device, the way the agent asks for it. A listed card is not enough: on
+# virtio-sound the card is there while `default` still can't capture (see
+# setup_mic_guest).
+mic_guest_ready() { vm bash -lc 'command -v arecord >/dev/null 2>&1 && getent group audio | grep -qw "$(id -un)" && sg audio -c "timeout 5 arecord -q -d 1 -f S16_LE -r 16000 -c 1 /dev/null"' </dev/null >/dev/null 2>&1; }
 
 setup_mic_guest() {   # assumes the VM is up
     echo ">> guest: making sure the sound driver and ALSA tools are in..."
@@ -583,6 +588,33 @@ setup_mic_guest() {   # assumes the VM is up
         sudo modprobe virtio_snd 2>/dev/null || true
         echo virtio_snd | sudo tee /etc/modules-load.d/sandbox-mic.conf >/dev/null
         getent group audio | grep -qw "$(id -un)" || sudo usermod -aG audio "$(id -un)"
+
+        # virtio-sound exposes playback and capture as separate PCM devices
+        # (pcmC0D0p, pcmC0D1c), but ALSA'"'"'s default opens device 0 for both,
+        # so every recorder the agent tries fails with "No such file or
+        # directory". Point each direction of `default` at the device that has
+        # it, read from /proc/asound/pcm rather than assumed. An asound.conf
+        # this did not write is left alone.
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            grep -q capture /proc/asound/pcm 2>/dev/null && break; sleep 0.5
+        done
+        cap=""; play=""
+        while IFS=: read -r id _ _ dir; do
+            c="${id%%-*}"; d="${id#*-}"; dev="$((10#$c)),$((10#$d))"
+            case "$dir" in *capture*)  [ -n "$cap" ]  || cap="$dev" ;; esac
+            case "$dir" in *playback*) [ -n "$play" ] || play="$dev" ;; esac
+        done < /proc/asound/pcm
+        conf=/etc/asound.conf mark="# written by sandbox mic"
+        if [ -z "$cap" ]; then
+            echo "   !! no capture device in /proc/asound/pcm" >&2
+        elif [ ! -e "$conf" ] || grep -qF "$mark" "$conf"; then
+            pb="null"; [ -z "$play" ] || pb="\"plughw:$play\""
+            printf "%s\npcm.!default {\n    type asym\n    playback.pcm %s\n    capture.pcm \"plughw:%s\"\n}\nctl.!default {\n    type hw\n    card %s\n}\n" \
+                "$mark — ALSA default: playback and capture on the devices that have them" \
+                "$pb" "$cap" "${cap%,*}" | sudo tee "$conf" >/dev/null
+        else
+            echo "   !! $conf exists and was not written by sandbox — capture is on plughw:$cap" >&2
+        fi
     ' </dev/null
 }
 
