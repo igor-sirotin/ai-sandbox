@@ -10,6 +10,36 @@ it sticks. Networking survives VPNs.
 Agents share a project's VM, workspace, git identity and signing key — the VM is a
 *project* boundary, not a per-agent one.
 
+**Contents**
+
+- [Requirements and install](#requirements-and-install)
+- [Quick start](#quick-start)
+- [Commands](#commands)
+- [Agents](#agents)
+- [Per-project GitHub identities](#per-project-github-identities)
+- [GPG commit signing](#gpg-commit-signing)
+- [Work in the VM from your IDE](#work-in-the-vm-from-your-ide)
+- [GUI apps](#gui-apps)
+- [Moving files in and out](#moving-files-in-and-out)
+- [Toolchains (baked in by provisioning)](#toolchains-baked-in-by-provisioning)
+- [Keeping a VM's GitHub access narrow](#keeping-a-vms-github-access-narrow)
+- [Isolation & security](#isolation--security)
+
+## Requirements and install
+
+- A Mac: the VMs run on Apple's Virtualization.framework, and tokens are kept in the macOS Keychain.
+- [Lima](https://lima-vm.io): `brew install lima`. Voice input (`sandbox <project> mic`) needs v2.3.0 or
+  newer; everything else works on older versions too.
+
+```sh
+git clone https://github.com/igor-sirotin/ai-sandbox.git
+mkdir -p ~/.local/bin
+ln -s "$PWD/ai-sandbox/sandbox" ~/.local/bin/sandbox    # ~/.local/bin must be on your PATH
+```
+
+VMs live in `~/.lima/ai-sandbox-<project>/`. To spin up new projects faster you can provision one VM and
+`limactl clone` it.
+
 ## Quick start
 
 ```sh
@@ -610,12 +640,3 @@ as untrusted and the boundary as the thing doing the work.
 If a VM is compromised, the blast radius is: that project's PATs (revoke them),
 its GPG signing key (revoke it on GitHub — it outlives the VM), and anything
 reachable from your network. Destroying the VM does not cover the first two.
-
-## Requirements
-
-Lima (`brew install lima`). VMs live in `~/.lima/ai-sandbox-<project>/`. To spin up
-new projects faster you can provision one VM and `limactl clone` it.
-
-Voice input (`sandbox <project> mic`) additionally needs a Lima with
-`audio.microphone`, i.e. Lima v2.3.0 or newer. Everything else works on older
-Lima too.
