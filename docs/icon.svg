@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .tile { fill: #0a0a0a; } .fill { fill: #fafafa; } .line { fill: none; stroke: #fafafa; } .cut { fill: none; stroke: #0a0a0a; }
+    @media (prefers-color-scheme: dark) { .tile { fill: #fafafa; } .fill { fill: #0a0a0a; } .line { stroke: #0a0a0a; } .cut { stroke: #fafafa; } }
+  </style>
+  <rect class="tile" width="64" height="64" rx="12"/>
+  <path class="line" d="M23 13 H48 A4 4 0 0 1 52 17 V38" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect class="fill" x="12" y="21" width="32" height="30" rx="4"/>
+  <path class="cut" d="M19 30 L25 36 L19 42 M29 43 H37" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

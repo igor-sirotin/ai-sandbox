@@ -1,3 +1,5 @@
+<img src="docs/icon.svg" width="64" height="64" alt="">
+
 # Coding agent sandbox
 
 Isolated Linux VMs for running coding agents — [Claude Code](https://claude.com/claude-code),
