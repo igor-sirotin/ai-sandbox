@@ -26,6 +26,7 @@ Agents share a project's VM, workspace, git identity and signing key — the VM 
 - [Toolchains (baked in by provisioning)](#toolchains-baked-in-by-provisioning)
 - [Keeping a VM's GitHub access narrow](#keeping-a-vms-github-access-narrow)
 - [Isolation & security](#isolation--security)
+- [License](#license)
 
 ## Requirements and install
 
@@ -642,3 +643,7 @@ as untrusted and the boundary as the thing doing the work.
 If a VM is compromised, the blast radius is: that project's PATs (revoke them),
 its GPG signing key (revoke it on GitHub — it outlives the VM), and anything
 reachable from your network. Destroying the VM does not cover the first two.
+
+## License
+
+[Apache License 2.0](LICENSE).
